@@ -5,6 +5,16 @@ Currently limited to Zombies and Multiplayer. Campaign needs to be fully decompi
 
 Goal of the project is to have crossplay online servers with most devices
 
+# Current Crossplay Network #
+- [Android](https://github.com/SoldadoGhost/T6Requiem-APK)
+- [Nintendo Wii U](https://github.com/tonytrawl/bo2-unbound)
+- [Nintendo Switch](https://github.com/HDErick/BO2-Requiem-NX)
+- [Nintendo Switch 2](https://github.com/HDErick/BO2-Requiem-NX)
+- SOON: Xbox One/Series
+- SOON: PC Client
+- SOON: Linux handhelds (R36S , R36H)
+- SOON: PsVITA
+
 # Want to add our crossplay server to your project? #
 - Contact tonytrawl (from Black Ops 2 Unbound) on discord
 
