@@ -28,4 +28,4 @@ Goal of the project is to have crossplay online servers with most devices
 - INCOMPLETE, TO ADD MORE SOON
 
 # DISCORD SERVER for updates and mods:
-https://discord.gg/PvyZuq5Yhp
+https://discord.gg/FGAJkchE38
