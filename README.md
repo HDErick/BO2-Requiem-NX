@@ -10,22 +10,20 @@ Goal of the project is to have crossplay online servers with most devices
 - [Nintendo Wii U](https://github.com/tonytrawl/bo2-unbound)
 - [Nintendo Switch](https://github.com/HDErick/BO2-Requiem-NX)
 - [Nintendo Switch 2](https://github.com/HDErick/BO2-Requiem-NX)
-- SOON: Xbox One/Series
-- SOON: PC Client
-- SOON: Linux handhelds (R36S , R36H)
-- SOON: PsVITA
+- WIP: Xbox One/Series
+- WIP: PC Client
+- WIP: Linux handhelds (R36S , R36H)
+- WIP: PsVITA
 
 # Want to add our crossplay server to your project? #
-- Contact tonytrawl (from Black Ops 2 Unbound) on discord
-
-# Source Code release date:
-- Planned November 30th 2026, after the initial beta testing.
+- Contact tonytrawl (from [Black Ops 2 Unbound](https://github.com/tonytrawl/bo2-unbound)) on discord. (you dont necessarily need project requiem to access crossplay UNC servers!)
+- Regarding source code, it is still planned to be released. This project grew to an [absurd amount of people](https://unc-bo2.fun/), that we now actually have to take care on who can access it for now, to prevent unwanted exploits to our players and maintain relay server integrity.
   
 # Credits:
 - [Valve](https://github.com/femboyvalve) For the Black Ops 2 Decompilation project used as a base
-- MestreTM. For fixing most of the bugs in the Decompilation project and adding more features.
+- [MestreTM](https://github.com/MestreTM/) For fixing most of the bugs in the Decompilation project and adding more features.
 - [NaGa](https://github.com/NaGaa95) For the nintendo switch mesa drivers.
 - INCOMPLETE, TO ADD MORE SOON
 
-# DISCORD SERVER for updates and mods:
+# DISCORD SERVER for questions, updates and mods:
 https://discord.gg/FGAJkchE38
