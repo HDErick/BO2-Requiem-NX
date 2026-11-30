@@ -21,6 +21,7 @@ code { font-size: .9em; }
 .step, .action { padding: 1.15rem 1.3rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .step { border-bottom: 1px solid var(--border); }
 .grow { flex: 1; min-width: 0; }
+.buttons { display: flex; gap: .6rem; flex-wrap: wrap; justify-content: flex-end; }
 .step p, .action p { margin: .15rem 0 0; color: var(--muted); font-size: .92rem; overflow-wrap: anywhere; }
 input[type=text] { width: 100%; margin-top: .5rem; font: inherit; font-size: .92rem; color: inherit; background: #171814;
   border: 1px solid #5c5e54; border-radius: .4rem; padding: .45rem .6rem; }
@@ -44,6 +45,9 @@ fieldset.choices legend { grid-column: 1 / -1; padding: 0; margin-bottom: .2rem;
 .choice .what { color: var(--muted); font-size: .85rem; line-height: 1.4; }
 fieldset:disabled .choice { cursor: default; opacity: .7; }
 .choice.unavailable { cursor: not-allowed; opacity: .6; }
+/* A mod has no platform or game modes: those steps are greyed out (app.js, lockForMod) */
+fieldset.locked { opacity: .45; }
+fieldset.locked .choice { cursor: not-allowed; }
 .check { display: flex; gap: .6rem; align-items: flex-start; color: var(--muted); font-size: .92rem; cursor: pointer; }
 .check input { margin-top: .3rem; accent-color: var(--accent); }
 .warn { color: var(--accent); }
@@ -60,6 +64,7 @@ footer { display: flex; justify-content: space-between; gap: .5rem 1rem; flex-wr
 @media (max-width: 640px) {
   main { padding-top: 2rem; }
   .step, .action { align-items: stretch; flex-direction: column; }
+  .buttons { flex-direction: column; }
   fieldset.choices { grid-template-columns: 1fr; }
 }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

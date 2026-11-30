@@ -3,7 +3,8 @@
 // image packs and sound banks are packed by t6pack (WebAssembly, web/generated) in Web Workers
 // (worker.js) through the origin's private storage, and every result is streamed to the chosen
 // folder or into a ZIP. Nothing is uploaded. The text is in English, Portuguese or Spanish (i18n.mjs),
-// chosen on the first screen.
+// chosen on the first screen. "Compress mods" takes one PC mod folder (mods/<mod>) instead and saves its
+// files, compressed, as a ZIP holding mods/<mod>/: a mod has no platform or game modes.
 import { ZipWriter } from './zip-writer.mjs';
 import { LANGUAGES, language, setLanguage, t } from './i18n.mjs';
 
@@ -26,10 +27,12 @@ const LEVELS = {
              sabl: ['bank', '$IN', '$OUT', '--profile', 'maximum', '--container'] },
 };
 // Output size as a share of the input, from complete installs of the retail PC game (COMPRESSOR.md).
+// MAXIMUM sound is stereo since 2026-11-29 (it was mono: 0.346 / 0.391); its ratios are from zmb_buried and
+// mpl_nightclub packed both ways, scaled to the whole game through MEDIUM.
 const RATIOS = {
   lossless: { ipak: 0.835, sabs: 1, sabl: 0.83 },
   medium: { ipak: 0.526, sabs: 0.706, sabl: 0.697 },
-  maximum: { ipak: 0.186, sabs: 0.346, sabl: 0.391 },
+  maximum: { ipak: 0.186, sabs: 0.51, sabl: 0.54 },
 };
 const SKIP = /\.(log|dmp|mdmp|part|tmp)$/i;
 const ORDER = ['lossless', 'medium', 'maximum'];   // weakest to strongest
@@ -75,6 +78,7 @@ let modes = null;        // per mode: { files, bytes, installed }
 const chosen = new Set();   // the modes to install
 let sourceHandle = null;
 let sourceName = '';
+let mod = null;          // the mod being compressed (its folder name), or null for the game folder
 // The Switch executables published with the site: { tag, name, files: [{ name, size }] (Switch),
 // switch2: [{ name, size }] (release/switch2/) }.
 let release = null;
@@ -132,9 +136,12 @@ function showRelease() {
 
 function kindOf(rel) {
   const lower = rel.toLowerCase();
-  if (lower.startsWith('zone/') && lower.endsWith('.ipak')) return 'ipak';
-  if (lower.startsWith('sound/') && lower.endsWith('.sabs')) return 'sabs';
-  if (lower.startsWith('sound/') && lower.endsWith('.sabl')) return 'sabl';
+  // A mod keeps its image packs and sound banks in its own folder (mods/<mod>/x.ipak); the ports read packed
+  // files by their extension anywhere (nx/host/host_packed_files.cpp).
+  const zone = mod || lower.startsWith('zone/'), sound = mod || lower.startsWith('sound/');
+  if (zone && lower.endsWith('.ipak')) return 'ipak';
+  if (sound && lower.endsWith('.sabs')) return 'sabs';
+  if (sound && lower.endsWith('.sabl')) return 'sabl';
   return 'copy';
 }
 
@@ -158,6 +165,34 @@ async function listFolder(dir, path, out) {
     }
   }
   return out;
+}
+
+// What a mod folder gives: everything but its logs, crash dumps and partial files.
+function wantedInMod(parts) {
+  if (parts.length === 1 && parts[0] === MANIFEST) return false;
+  if (parts.slice(0, -1).some(p => p.toLowerCase() === 'logs')) return false;
+  return !SKIP.test(parts.at(-1));
+}
+
+async function listMod(dir, path, out) {
+  for await (const [name, handle] of dir.entries()) {
+    const parts = [...path, name];
+    if (handle.kind === 'directory') {
+      if (name.toLowerCase() !== 'logs') await listMod(handle, parts, out);
+    } else if (wantedInMod(parts)) {
+      const file = await handle.getFile();
+      out.push({ rel: parts.join('/'), size: file.size, modified: file.lastModified, getFile: () => handle.getFile() });
+    }
+  }
+  return out;
+}
+
+// A mod is a folder with mod.ff or mod.json at its top (the game's Mods menu, content_client.cpp).
+function checkMod(list) {
+  const top = new Set(list.filter(e => !e.rel.includes('/')).map(e => e.rel.toLowerCase()));
+  if (!top.has('mod.ff') && !top.has('mod.json')) throw new Error(t('mod.bad'));
+  for (const e of list) e.mode = null;
+  return list.sort((a, b) => a.rel.localeCompare(b.rel));
 }
 
 function checkSource(list) {
@@ -242,11 +277,32 @@ function status(text) {
   $('status').textContent = text;
 }
 
+// A mod has no platform or game modes: both steps are greyed out, and only Save as ZIP is offered.
+function lockForMod() {
+  for (const id of ['modes', 'targets']) {
+    $(id).disabled = !!mod || !!run;
+    $(id).classList.toggle('locked', !!mod);
+  }
+}
+
+// The game mode step while a mod is chosen: every mode shown, none checked.
+function showModModes() {
+  chosen.clear();
+  $('modes').hidden = false;
+  for (const m of Object.keys(MODES)) {
+    const box = document.querySelector(`input[name=mode][value=${m}]`);
+    box.checked = false;
+    box.closest('.choice').hidden = false;
+    $(`mode-size-${m}`).textContent = '—';
+    $(`mode-what-${m}`).textContent = t('mod.nomode');
+  }
+}
+
 function updateButtons() {
-  const ready = !!entries && !run && hasExecutables(target()) && playable();
-  $('install').disabled = !ready || !canPickFolders || !hasPrivateStorage;
+  const ready = !!entries && !run && (!!mod || (hasExecutables(target()) && playable()));
+  $('install').disabled = !ready || !!mod || !canPickFolders || !hasPrivateStorage;
   $('zip').disabled = !ready || !(canSaveFile || canStreamDownload) || !hasPrivateStorage;
-  $('install').title = !canPickFolders ? t('needs.chrome') : '';
+  $('install').title = mod ? t('mod.ziponly') : !canPickFolders ? t('needs.chrome') : '';
   $('change-language').disabled = !!run;
   if (!hasPrivateStorage) $('summary').textContent = t('needs.opfs');
   else summary();
@@ -254,13 +310,20 @@ function updateButtons() {
 
 function showSource(name) {
   sourceName = name;
-  findModes();
+  if (mod) showModModes(); else findModes();
+  lockForMod();
   showSourceLabel();
   showSizes();
 }
 
 function showSourceLabel() {
   const total = entries.reduce((a, e) => a + e.size, 0);
+  if (mod) {
+    const packed = entries.filter(e => e.packed).length;
+    $('source-label').textContent = t('mod.label', { name: mod, files: entries.length, size: sizeText(total) }) +
+      (packed ? t('source.packed', { n: packed }) : '');
+    return;
+  }
   const found = Object.keys(MODES).filter(m => modes[m].installed);
   const packed = entries.filter(e => e.packed).length;
   $('source-label').textContent = t('source.label', { name: sourceName, files: entries.length, size: gb(total) }) +
@@ -272,13 +335,19 @@ function showSourceLabel() {
 function showSizes() {
   const list = selected();
   for (const el of document.querySelectorAll('[data-size]'))
-    el.textContent = t('size.about', { size: gb(list.reduce((a, e) => a + estimate(e, el.dataset.size), 0)) });
+    el.textContent = t('size.about', { size: sizeText(list.reduce((a, e) => a + estimate(e, el.dataset.size), 0)) });
 }
 
 function summary() {
   if (run) return;
   if (!entries) {
     $('summary').textContent = t('summary.idle');
+    return;
+  }
+  if (mod) {
+    const total = entries.reduce((a, e) => a + e.size, 0);
+    $('summary').textContent = t('summary.mod', { name: mod, files: entries.length, size: sizeText(total),
+      out: document.querySelector(`[data-size=${level()}]`).textContent, where: `mods/${mod}/` });
     return;
   }
   if (!hasExecutables(target())) {
@@ -301,6 +370,8 @@ async function pickSource() {
   if (!canPickFolders) { $('source-files').click(); return; }
   try {
     const dir = await showDirectoryPicker({ id: 't6-source', mode: 'read' });
+    mod = null;
+    lockForMod();
     $('source-label').textContent = t('source.reading');
     const list = checkSource(await listFolder(dir, [], []));
     const manifest = await dir.getFileHandle(MANIFEST).then(h => h.getFile()).then(readJson, () => null);
@@ -324,12 +395,59 @@ $('source-files').addEventListener('change', async () => {
       if (parts.length === 1 && parts[0] === MANIFEST) manifest = await readJson(file);
       else if (parts.length && wanted(parts)) list.push({ rel: parts.join('/'), size: file.size, modified: file.lastModified, getFile: async () => file });
     }
+    mod = null;
+    lockForMod();
     $('source-label').textContent = t('source.reading');
     entries = await findPacked(checkSource(list), manifest);
     sourceHandle = null;
     showSource(files[0].webkitRelativePath.split('/')[0]);
   } catch (error) {
     entries = null;
+    $('source-label').textContent = error.message;
+  }
+  updateButtons();
+});
+
+// "Compress mods": one mod's folder. The name of the chosen folder is the mod's (mods/<mod>).
+async function pickMod() {
+  if (!canPickFolders) { $('mod-files').click(); return; }
+  try {
+    const dir = await showDirectoryPicker({ id: 't6-mod', mode: 'read' });
+    $('source-label').textContent = t('mod.reading');
+    const list = checkMod(await listMod(dir, [], []));
+    const manifest = await dir.getFileHandle(MANIFEST).then(h => h.getFile()).then(readJson, () => null);
+    mod = dir.name;
+    entries = await findPacked(list, manifest);
+    sourceHandle = dir;
+    showSource(dir.name);
+  } catch (error) {
+    if (error.name !== 'AbortError') { entries = null; mod = null; lockForMod(); $('source-label').textContent = error.message; }
+  }
+  updateButtons();
+}
+
+$('mod-files').addEventListener('change', async () => {
+  try {
+    const files = [...$('mod-files').files];
+    if (!files.length) return;
+    const list = [];
+    let manifest = null;
+    for (const file of files) {
+      const parts = file.webkitRelativePath.split('/').slice(1);   // drop the chosen folder's name
+      if (parts.length === 1 && parts[0] === MANIFEST) manifest = await readJson(file);
+      else if (parts.length && wantedInMod(parts)) list.push({ rel: parts.join('/'), size: file.size, modified: file.lastModified, getFile: async () => file });
+    }
+    $('source-label').textContent = t('mod.reading');
+    const name = files[0].webkitRelativePath.split('/')[0];
+    checkMod(list);
+    mod = name;
+    entries = await findPacked(list, manifest);
+    sourceHandle = null;
+    showSource(name);
+  } catch (error) {
+    entries = null;
+    mod = null;
+    lockForMod();
     $('source-label').textContent = error.message;
   }
   updateButtons();
@@ -469,12 +587,13 @@ async function clearTemp() {
 async function install(toZip) {
   const lv = level();
   const tg = target();
-  const prefix = TARGETS[tg].root;
+  const forMod = mod;   // a mod's ZIP holds mods/<mod>/, with no executables
+  const prefix = forMod ? ['mods', forMod] : TARGETS[tg].root;
   let sink;
   try {
-    if (!hasExecutables(tg)) throw new Error(t('error.noswitch', { target: TARGETS[tg].label }));
+    if (!forMod && !hasExecutables(tg)) throw new Error(t('error.noswitch', { target: TARGETS[tg].label }));
     if (toZip) {
-      const name = `BO2-Requiem-${TARGETS[tg].zip}-${lv}.zip`;
+      const name = forMod ? `${forMod}-${lv}.zip` : `BO2-Requiem-${TARGETS[tg].zip}-${lv}.zip`;
       const writable = canSaveFile
         ? await (await showSaveFilePicker({ id: 't6-zip', suggestedName: name, types: [{ description: 'ZIP archive', accept: { 'application/zip': ['.zip'] } }] })).createWritable()
         : await serviceWorkerWritable(name);
@@ -492,10 +611,10 @@ async function install(toZip) {
 
   const started = performance.now();
   const r = run = { cancelled: false, workers: [], log: [], read: 0, written: 0, current: new Set() };
-  for (const el of [$('source'), $('modes'), $('levels'), $('targets'), $('install'), $('zip')]) el.disabled = true;
+  for (const el of [$('source'), $('mod-source'), $('modes'), $('levels'), $('targets'), $('install'), $('zip')]) el.disabled = true;
   $('cancel').hidden = false;
   $('log').replaceChildren();
-  status(t('run.start', { target: TARGETS[tg].label, level: levelName(lv) }));
+  status(forMod ? t('run.mod.start', { name: forMod, level: levelName(lv) }) : t('run.start', { target: TARGETS[tg].label, level: levelName(lv) }));
   const note = text => {
     r.log.push(text);
     const li = document.createElement('li');
@@ -504,9 +623,9 @@ async function install(toZip) {
   };
 
   const manifest = (await sink.readManifest()) || { version: 1, files: {} };
-  for (const m of Object.keys(MODES))
+  if (!forMod) for (const m of Object.keys(MODES))
     if (modes[m].files && !chosen.has(m)) note(t('note.leftout', { mode: t(`mode.${m}`), files: modes[m].files, size: sizeText(modes[m].bytes) }));
-  const stale = Object.keys(manifest.files).filter(rel => { const m = modeOf(rel); return m && !chosen.has(m); });
+  const stale = forMod ? [] : Object.keys(manifest.files).filter(rel => { const m = modeOf(rel); return m && !chosen.has(m); });
   if (stale.length)
     note(t('note.stale', { n: stale.length, modes: modeNames([...new Set(stale.map(modeOf))]) }));
   // Files compressed already: copied, or packed again when their level is weaker than this one.
@@ -524,7 +643,9 @@ async function install(toZip) {
     // The first field is what the output holds (findPacked reads it back): the level it was packed at,
     // 'copy' for a game file as it ships, 'packed' for a container of unknown level.
     const content = args ? lv : !e.packed ? 'copy' : e.packed === 'unknown' ? 'packed' : e.packed;
-    const key = `${content}|${(args || []).join(' ')}|${e.size}|${e.modified}`;
+    // MAXIMUM sound is stereo since 2026-11-29: a new key, so sound an older install packed in mono is packed again.
+    const rev = args && lv === 'maximum' && kind !== 'ipak' ? '|stereo' : '';
+    const key = `${content}|${(args || []).join(' ')}|${e.size}|${e.modified}${rev}`;
     const job = { ...e, kind, args, key, progress: 0, sunk: 0, state: 'waiting' };
     if (e.packed && !args) job.method = t('note.already');
     const old = manifest.files[e.rel];
@@ -536,7 +657,7 @@ async function install(toZip) {
     jobs.push(job);
   }
   // The release's executables: always written, so an install picks up a newer release.
-  for (const f of executables(tg)) {
+  for (const f of forMod ? [] : executables(tg)) {
     jobs.push({
       rel: f.name, size: f.size, kind: 'copy', args: null, key: 'nro', progress: 0, sunk: 0, state: 'waiting',
       getFile: async () => {
@@ -574,11 +695,12 @@ async function install(toZip) {
     const elapsed = (performance.now() - started) / 1000;
     $('progress').value = fraction;
     if (!r.finished) {
-      status(t('run.progress', { target: TARGETS[tg].label, level: levelName(lv), pct: Math.floor(fraction * 100),
-        current: [...r.current].slice(0, 3).join(', ') || '…' }));
+      const current = [...r.current].slice(0, 3).join(', ') || '…';
+      status(forMod ? t('run.mod.progress', { name: forMod, level: levelName(lv), pct: Math.floor(fraction * 100), current })
+        : t('run.progress', { target: TARGETS[tg].label, level: levelName(lv), pct: Math.floor(fraction * 100), current }));
       const eta = fraction > 0.02 ? elapsed / fraction - elapsed : null;
       $('detail').textContent = t('run.detail', { done: jobs.filter(j => j.state === 'written' || j.state === 'kept').length,
-        total: jobs.length, read: gb(r.read), written: gb(r.written), time: minutes(elapsed) }) +
+        total: jobs.length, read: sizeText(r.read), written: sizeText(r.written), time: minutes(elapsed) }) +
         (eta ? t('run.eta', { time: minutes(eta) }) : '');
     }
   }, 500);
@@ -662,12 +784,12 @@ async function install(toZip) {
     await sink.close();
     r.finished = true;
     const seconds = (performance.now() - started) / 1000;
-    $('detail').textContent = t('run.detail', { done: jobs.length, total: jobs.length, read: gb(r.read), written: gb(r.written),
+    $('detail').textContent = t('run.detail', { done: jobs.length, total: jobs.length, read: sizeText(r.read), written: sizeText(r.written),
       time: minutes(seconds) });
     const where = prefix.join('/') + '/';
-    status(t('done', { time: minutes(seconds), read: gb(r.read), written: gb(r.written) }) +
-      t(`done.${tg}.${toZip ? 'zip' : 'folder'}`, { where }));
-    note(t('note.done', { read: gb(r.read), written: gb(r.written), time: minutes(seconds) }));
+    status(t('done', { time: minutes(seconds), read: sizeText(r.read), written: sizeText(r.written) }) +
+      t(forMod ? 'done.mod' : `done.${tg}.${toZip ? 'zip' : 'folder'}`, { where }));
+    note(t('note.done', { read: sizeText(r.read), written: sizeText(r.written), time: minutes(seconds) }));
   } catch (error) {
     failure = error;
     r.finished = true;
@@ -680,13 +802,15 @@ async function install(toZip) {
     await clearTemp().catch(() => {});
     run = null;
     $('cancel').hidden = true;
-    for (const el of [$('source'), $('modes'), $('levels'), $('targets')]) el.disabled = false;
+    for (const el of [$('source'), $('mod-source'), $('modes'), $('levels'), $('targets')]) el.disabled = false;
+    lockForMod();
     updateButtons();
     $('progress').value = failure ? $('progress').value : 1;
   }
 }
 
 $('source').addEventListener('click', pickSource);
+$('mod-source').addEventListener('click', pickMod);
 $('install').addEventListener('click', () => install(false));
 $('zip').addEventListener('click', () => install(true));
 $('cancel').addEventListener('click', () => { if (run) { run.cancelled = true; for (const w of run.workers) w.terminate(); status(t('run.cancelling')); } });
@@ -710,7 +834,7 @@ function chooseLanguage(lang) {
   try { localStorage.setItem(LANGUAGE_KEY, language()); } catch {}
   for (const button of document.querySelectorAll('.lang')) button.classList.toggle('current', button.dataset.lang === language());
   showRelease();
-  if (entries) { showSourceLabel(); showModes(); showSizes(); }
+  if (entries) { if (mod) showModModes(); else showModes(); showSourceLabel(); showSizes(); }
   updateButtons();
   $('language').hidden = true;
   $('lead').hidden = false;

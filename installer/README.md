@@ -9,6 +9,7 @@ are read on your device and never uploaded.
 0. **Choose a language**: English, Português (Brasil) or Español. The page shows everything in that
    language; the **Language** link at the bottom changes it.
 1. **Choose game folder**: the PC folder that holds `zone` and `sound` (the one with `t6zm.exe`).
+   Or **Compress mods**: see [Compressing a mod](#compressing-a-mod).
 2. Pick the game modes. The page shows which of Zombies, Multiplayer and Campaign your copy has,
    and how big each one is. Only the checked modes are installed.
    * Zombies and Multiplayer are checked when found.
@@ -26,7 +27,7 @@ are read on your device and never uploaded.
    |---|---|---|---|
    | **Lossless** | nothing: image packs and loaded sound banks are stored compressed | 22.0 GB | 13.1 GB |
    | **Medium** | textures at most 512 px; sound up to 12 kHz, 14 bits | 16.9 GB | 9.5 GB |
-   | **Maximum** | textures at most 256 px; sound up to 8 kHz, 12 bits, mono | 10.7 GB | 5.5 GB |
+   | **Maximum** | textures at most 256 px; sound up to 8 kHz, 12 bits, stereo | about 12.4 GB | about 6.4 GB |
 
 5. **Install to folder** (desktop Chrome or Edge: the SD card, your device's storage or a staging
    folder), or **Save as ZIP** (any current desktop browser).
@@ -37,6 +38,16 @@ are read on your device and never uploaded.
 
 Installing again to the same folder continues a cancelled install, and keeps the files that are
 already done.
+
+## Compressing a mod
+
+**Compress mods**, next to **Choose game folder**, compresses one PC mod for the ports:
+1. Choose the mod's own folder (`mods/<mod>`, the one with `mod.ff` or `mod.json`).
+2. The game modes and platform are greyed out: a mod has neither.
+3. Pick the compression. The mod's image packs (`.ipak`) and sound banks (`.sabs`, `.sabl`) are
+   compressed; everything else is copied, and log files are left out.
+4. **Save as ZIP** gives `<mod>-<level>.zip`, which holds `mods/<mod>/`. Extract it into the game's folder
+   on the device: `switch/t6game/`, `switch/t6gameSW2/` or `BO2/`.
 
 ## Run it locally
 
