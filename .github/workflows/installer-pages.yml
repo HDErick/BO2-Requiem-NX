@@ -63,6 +63,22 @@ jobs:
           cp -r "$WEB_DIR"/. site/
           rm -rf site/release site/test-data
           python3 installer/fetch_release.py --repo "$GITHUB_REPOSITORY" --out site/release
+      # Pages lets browsers keep each file for 10 minutes. Without a version on the links, a new
+      # index.html could run with an old cached app.js or i18n.mjs (a new button showing its raw key and
+      # doing nothing, 2026-11-29). Every script, stylesheet and the packer get ?v=<commit> in the
+      # published copy only; the files in the repository stay as they are, for serve.py.
+      - name: Version the page's own files
+        run: |
+          v="${GITHUB_SHA::12}"
+          sed -i -e "s#\./style\.css\"#./style.css?v=$v\"#" -e "s#\./app\.js\"#./app.js?v=$v\"#" site/index.html
+          sed -i -e "s#'\./zip-writer\.mjs'#'./zip-writer.mjs?v=$v'#" -e "s#'\./i18n\.mjs'#'./i18n.mjs?v=$v'#" \
+                 -e "s#'\./worker\.js'#'./worker.js?v=$v'#" site/app.js
+          sed -i -e "s#'\./generated/t6pack\.mjs'#'./generated/t6pack.mjs?v=$v'#" \
+                 -e "s#'\./generated/t6pack\.wasm'#'./generated/t6pack.wasm?v=$v'#" site/worker.js
+          # Every link must have been rewritten: a renamed file would otherwise go unversioned again.
+          test "$(grep -c "?v=$v" site/index.html)" -eq 2
+          test "$(grep -c "?v=$v" site/app.js)" -eq 3
+          test "$(grep -c "?v=$v" site/worker.js)" -eq 2
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
