@@ -23,19 +23,22 @@ const LEVELS = {
   lossless: { ipak: ['ipak', '$IN', '$OUT', '--cap', '0'], sabs: null, sabl: ['pack', '$IN', '$OUT'] },
   medium: { ipak: ['ipak', '$IN', '$OUT', '--cap', '512'], sabs: ['bank', '$IN', '$OUT', '--profile', 'medium'],
             sabl: ['bank', '$IN', '$OUT', '--profile', 'medium', '--container'] },
+  high: { ipak: ['ipak', '$IN', '$OUT', '--cap', '256'], sabs: ['bank', '$IN', '$OUT', '--profile', 'high'],
+          sabl: ['bank', '$IN', '$OUT', '--profile', 'high', '--container'] },
   maximum: { ipak: ['ipak', '$IN', '$OUT', '--cap', '256'], sabs: ['bank', '$IN', '$OUT', '--profile', 'maximum'],
              sabl: ['bank', '$IN', '$OUT', '--profile', 'maximum', '--container'] },
 };
 // Output size as a share of the input, from complete installs of the retail PC game (COMPRESSOR.md).
-// MAXIMUM sound is stereo since 2026-11-29 (it was mono: 0.346 / 0.391); its ratios are from zmb_buried and
-// mpl_nightclub packed both ways, scaled to the whole game through MEDIUM.
+// HIGH is the stereo 8 kHz sound (MAXIMUM's from 2026-11-29 to 2026-12-02; its ratios are from zmb_buried and
+// mpl_nightclub packed both ways, scaled to the whole game through MEDIUM); MAXIMUM is mono again.
 const RATIOS = {
   lossless: { ipak: 0.835, sabs: 1, sabl: 0.83 },
   medium: { ipak: 0.526, sabs: 0.706, sabl: 0.697 },
-  maximum: { ipak: 0.186, sabs: 0.51, sabl: 0.54 },
+  high: { ipak: 0.186, sabs: 0.51, sabl: 0.54 },
+  maximum: { ipak: 0.186, sabs: 0.346, sabl: 0.391 },
 };
 const SKIP = /\.(log|dmp|mdmp|part|tmp)$/i;
-const ORDER = ['lossless', 'medium', 'maximum'];   // weakest to strongest
+const ORDER = ['lossless', 'medium', 'high', 'maximum'];   // weakest to strongest
 const T6ZB = 0x425a3654;   // a T6ZB container's first 4 bytes, little-endian ("T6ZB", nx/common/t6z_format.h)
 
 // The game modes, told apart by file name (the retail PC layout; checked against a complete Steam copy and a
@@ -205,14 +208,14 @@ function checkSource(list) {
 // Files this installer compressed already (the folder is one it installed to, or an extracted ZIP of it).
 // e.packed: the level from the folder's .t6installer.json (when the file is the size it wrote), 'unknown'
 // for a T6ZB container it does not describe, null for a game file as it ships. A streamed sound bank
-// re-encoded at MEDIUM or MAXIMUM is a plain bank again, so only the manifest tells it apart.
+// re-encoded at MEDIUM, HIGH or MAXIMUM is a plain bank again, so only the manifest tells it apart.
 async function findPacked(list, manifest) {
   const files = (manifest && manifest.files) || {};
   await Promise.all(list.map(async e => {
     e.packed = null;
     if (kindOf(e.rel) === 'copy') return;
     const old = files[e.rel];
-    const lv = old && old.out === e.size ? String(old.key).split('|')[0] : null;
+    const lv = old && old.out === e.size ? packedLevel(old.key) : null;
     if (ORDER.includes(lv)) { e.packed = lv; return; }
     try {
       const head = new DataView(await (await e.getFile()).slice(0, 4).arrayBuffer());
@@ -220,6 +223,22 @@ async function findPacked(list, manifest) {
     } catch {}
   }));
   return list;
+}
+
+// The level a manifest key's output holds. From 2026-11-29 to 2026-12-02 MAXIMUM's sound was stereo, its keys
+// ending in '|stereo': that is HIGH now (MAXIMUM is mono again, as before 2026-11-29).
+function packedLevel(key) {
+  const k = String(key);
+  const lv = k.split('|')[0];
+  return lv === 'maximum' && k.endsWith('|stereo') ? 'high' : lv;
+}
+
+// The key an install made from 2026-11-29 to 2026-12-02 wrote for what HIGH writes now (MAXIMUM's stereo sound,
+// its 256-pixel images): the same output, so such a file is kept rather than packed again.
+function legacyKey(lv, kind, args, e) {
+  if (lv !== 'high' || !args) return null;
+  const old = args.map(a => (a === 'high' ? 'maximum' : a));
+  return `maximum|${old.join(' ')}|${e.size}|${e.modified}${kind !== 'ipak' ? '|stereo' : ''}`;
 }
 
 async function readJson(file) {
@@ -643,13 +662,12 @@ async function install(toZip) {
     // The first field is what the output holds (findPacked reads it back): the level it was packed at,
     // 'copy' for a game file as it ships, 'packed' for a container of unknown level.
     const content = args ? lv : !e.packed ? 'copy' : e.packed === 'unknown' ? 'packed' : e.packed;
-    // MAXIMUM sound is stereo since 2026-11-29: a new key, so sound an older install packed in mono is packed again.
-    const rev = args && lv === 'maximum' && kind !== 'ipak' ? '|stereo' : '';
-    const key = `${content}|${(args || []).join(' ')}|${e.size}|${e.modified}${rev}`;
+    const key = `${content}|${(args || []).join(' ')}|${e.size}|${e.modified}`;
+    const legacy = legacyKey(lv, kind, args, e);
     const job = { ...e, kind, args, key, progress: 0, sunk: 0, state: 'waiting' };
     if (e.packed && !args) job.method = t('note.already');
     const old = manifest.files[e.rel];
-    if (old && old.key === key && (await sink.existing(e.rel)) === old.out) {
+    if (old && (old.key === key || (legacy && old.key === legacy)) && (await sink.existing(e.rel)) === old.out) {
       job.state = 'kept';
       r.read += e.size;
       r.written += old.out;

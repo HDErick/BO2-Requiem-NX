@@ -27,7 +27,8 @@ are read on your device and never uploaded.
    |---|---|---|---|
    | **Lossless** | nothing: image packs and loaded sound banks are stored compressed | 22.0 GB | 13.1 GB |
    | **Medium** | textures at most 512 px; sound up to 12 kHz, 14 bits | 16.9 GB | 9.5 GB |
-   | **Maximum** | textures at most 256 px; sound up to 8 kHz, 12 bits, stereo | about 12.4 GB | about 6.4 GB |
+   | **High** | textures at most 256 px; sound up to 8 kHz, 12 bits, stereo | about 12.4 GB | about 6.4 GB |
+   | **Maximum** | textures at most 256 px; sound up to 8 kHz, 12 bits, mono | 10.7 GB | 5.45 GB |
 
 5. **Install to folder** (desktop Chrome or Edge: the SD card, your device's storage or a staging
    folder), or **Save as ZIP** (any current desktop browser).

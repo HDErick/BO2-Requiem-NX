@@ -34,6 +34,9 @@ button:disabled { opacity: .5; cursor: default; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 fieldset.choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: .75rem; margin: 0; border: 0;
   border-bottom: 1px solid var(--border); }
+/* Four compression levels: one row, two on narrower screens. */
+fieldset.choices.levels { grid-template-columns: repeat(4, 1fr); }
+@media (max-width: 900px) { fieldset.choices.levels { grid-template-columns: repeat(2, 1fr); } }
 fieldset.choices legend { grid-column: 1 / -1; padding: 0; margin-bottom: .2rem; float: left; width: 100%; }
 .choice { position: relative; display: flex; flex-direction: column; gap: .2rem; padding: .85rem .9rem;
   border: 1px solid #5c5e54; border-radius: .5rem; cursor: pointer; background: #262722; }
@@ -65,7 +68,7 @@ footer { display: flex; justify-content: space-between; gap: .5rem 1rem; flex-wr
   main { padding-top: 2rem; }
   .step, .action { align-items: stretch; flex-direction: column; }
   .buttons { flex-direction: column; }
-  fieldset.choices { grid-template-columns: 1fr; }
+  fieldset.choices, fieldset.choices.levels { grid-template-columns: 1fr; }
 }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .optional { color: var(--muted); font-weight: 500; font-size: .8rem; margin-left: .4rem; text-transform: uppercase; letter-spacing: .06em; }
